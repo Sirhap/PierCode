@@ -376,6 +376,11 @@ func (t *agentTool) Validate(args map[string]interface{}) error { return t.valid
 func (t *agentTool) Execute(ctx *Context) *Result {
 	result := &Result{StartTime: time.Now()}
 	defer func() { result.EndTime = time.Now() }()
+	if ctx.Config != nil && ctx.Config.DisableAgents {
+		result.Status = "error"
+		result.Error = "multi-agent dispatch is disabled (restart with --allow-agents to enable)"
+		return result
+	}
 	if ctx.Agents == nil {
 		result.Status = "error"
 		result.Error = "multi-agent dispatch is not configured"

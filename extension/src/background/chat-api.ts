@@ -811,6 +811,26 @@ export function extractToolCalls(content: string): ToolCall[] {
 /** Max nesting depth of recursive sub-agents (separate from MAX_TOOL_DEPTH). */
 const MAX_AGENT_DEPTH = 3
 
+/** Hard-off for web-tab + sidebar spawn_agent. Recovery tests flip this via
+ *  setAgentsFeatureEnabledForTest so the batch machinery stays covered. */
+let agentsFeatureEnabled = false
+
+export function setAgentsFeatureEnabledForTest(on: boolean): void {
+  agentsFeatureEnabled = on
+}
+
+const AGENTS_DISABLED_MSG =
+  'spawn_agent 已禁用：多 agent 派发暂时关闭，请在本对话里自己完成任务。'
+
+function rejectSpawnResults(spawns: ToolCall[]): ToolResult[] {
+  return spawns.map(s => ({
+    call_id: s.call_id,
+    name: s.name,
+    output: AGENTS_DISABLED_MSG,
+    success: false,
+  }))
+}
+
 /** Split tool calls into spawn_agent calls (run as sub-conversations) and the
  *  rest (executed normally via /exec). */
 export function partitionSpawnCalls(calls: ToolCall[]): { spawns: ToolCall[]; normal: ToolCall[] } {
@@ -1095,7 +1115,9 @@ async function runToolCalls(
   // spawn_agent → parallel sub-conversations (no tabs). Each runSubAgent catches
   // its own failures into a failed ToolResult, so Promise.all never rejects.
   if (spawns.length > 0 && !signal.aborted) {
-    const spawnResults = await runSubAgentBatch(spawns, platform, modelOverride, depth)
+    const spawnResults = agentsFeatureEnabled
+      ? await runSubAgentBatch(spawns, platform, modelOverride, depth)
+      : rejectSpawnResults(spawns)
     for (const r of spawnResults) {
       results.push(r)
       broadcast({ type: 'CHAT_TOOL_DONE', result: r })
@@ -1476,11 +1498,18 @@ async function handleChatRequestInner(params: ChatRequestParams): Promise<void> 
       // regardless of `depth`, which counts TOOL recursion turns. Conflating
       // the two falsely tripped MAX_AGENT_DEPTH after 3 tool turns.
       if (spawns.length > 0 && !currentAbort.signal.aborted && chatId) {
-        launchSidebarSpawnBatch(
-          spawns,
-          { platform, chatId, parentId: sseResult.responseId, model: modelOverride, reasoning },
-          0,
-        )
+        if (agentsFeatureEnabled) {
+          launchSidebarSpawnBatch(
+            spawns,
+            { platform, chatId, parentId: sseResult.responseId, model: modelOverride, reasoning },
+            0,
+          )
+        } else {
+          for (const r of rejectSpawnResults(spawns)) {
+            results.push(r)
+            broadcast({ type: 'CHAT_TOOL_DONE', result: r })
+          }
+        }
       }
 
       if (results.length > 0) {
@@ -1939,6 +1968,7 @@ async function runSpawnBatchRecord(rec: SpawnBatchRecord): Promise<void> {
 // resumeOrphanedSpawnBatches re-launches batches a killed SW left undone.
 // Called on every SW start (registerChatApiHandler) and is cheap when idle.
 export async function resumeOrphanedSpawnBatches(): Promise<void> {
+  if (!agentsFeatureEnabled) return
   const { undone, uninjected } = await sweepSpawnBatches()
   for (const rec of undone) {
     // cancelled + persisted before the SW died (handleChatCancel) — the user
@@ -2237,6 +2267,10 @@ export function registerChatApiHandler() {
 
     if (msg.type === 'CONTENT_SPAWN_AGENT') {
       const spawns = (msg.spawns || []) as ToolCall[]
+      if (!agentsFeatureEnabled) {
+        sendResponse({ ok: false, error: AGENTS_DISABLED_MSG })
+        return false
+      }
       const platform = String(msg.platform || '')
       const model = msg.model ? String(msg.model) : undefined
       const originTabId = sender.tab?.id

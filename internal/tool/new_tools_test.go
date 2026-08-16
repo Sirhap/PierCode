@@ -160,7 +160,7 @@ func TestTaskOutputTool(t *testing.T) {
 
 func TestTaskStopTool(t *testing.T) {
 	cfg := &types.Config{RootDir: t.TempDir(), Timeout: 10}
-	runner := &fakeTaskRunnerFull{}
+	runner := &fakeTaskRunnerFull{getOK: true, getSnap: TaskSnapshot{ID: "bg-7"}}
 	ctx := testCtx(cfg, map[string]interface{}{"task_id": "bg-7"})
 	ctx.Tasks = TaskAccess{Runner: runner}
 	res := NewTaskStopTool().Execute(ctx)
@@ -172,11 +172,26 @@ func TestTaskStopTool(t *testing.T) {
 	}
 }
 
+func TestTaskStopToolRejectsOtherClient(t *testing.T) {
+	cfg := &types.Config{RootDir: t.TempDir(), Timeout: 10}
+	runner := &fakeTaskRunnerFull{getOK: true, getSnap: TaskSnapshot{ID: "bg-7", SourceClientID: "owner"}}
+	ctx := testCtx(cfg, map[string]interface{}{"task_id": "bg-7"})
+	ctx.Tasks = TaskAccess{Runner: runner}
+	ctx.Client.SourceClientID = "other"
+	res := NewTaskStopTool().Execute(ctx)
+	if res.Status != "error" || !strings.Contains(res.Error, "another client") {
+		t.Fatalf("expected owner rejection, got status=%s err=%q", res.Status, res.Error)
+	}
+	if runner.stopReceive != "" {
+		t.Fatalf("must not call Stop for a foreign task, got %q", runner.stopReceive)
+	}
+}
+
 func TestSendStdinTool(t *testing.T) {
 	cfg := &types.Config{RootDir: t.TempDir(), Timeout: 10}
 
 	t.Run("appends newline by default", func(t *testing.T) {
-		runner := &fakeTaskRunnerFull{}
+		runner := &fakeTaskRunnerFull{getOK: true, getSnap: TaskSnapshot{ID: "bg-1"}}
 		ctx := testCtx(cfg, map[string]interface{}{"task_id": "bg-1", "data": "hello"})
 		ctx.Tasks = TaskAccess{Runner: runner}
 		res := NewSendStdinTool().Execute(ctx)
@@ -192,7 +207,7 @@ func TestSendStdinTool(t *testing.T) {
 	})
 
 	t.Run("opt out of newline", func(t *testing.T) {
-		runner := &fakeTaskRunnerFull{}
+		runner := &fakeTaskRunnerFull{getOK: true, getSnap: TaskSnapshot{ID: "bg-2"}}
 		ctx := testCtx(cfg, map[string]interface{}{
 			"task_id":        "bg-2",
 			"data":           "raw",
@@ -202,6 +217,20 @@ func TestSendStdinTool(t *testing.T) {
 		NewSendStdinTool().Execute(ctx)
 		if runner.stdinReceive.data != "raw" {
 			t.Errorf("expected raw data, got %q", runner.stdinReceive.data)
+		}
+	})
+
+	t.Run("rejects other client", func(t *testing.T) {
+		runner := &fakeTaskRunnerFull{getOK: true, getSnap: TaskSnapshot{ID: "bg-1", SourceClientID: "owner"}}
+		ctx := testCtx(cfg, map[string]interface{}{"task_id": "bg-1", "data": "x"})
+		ctx.Tasks = TaskAccess{Runner: runner}
+		ctx.Client.SourceClientID = "other"
+		res := NewSendStdinTool().Execute(ctx)
+		if res.Status != "error" || !strings.Contains(res.Error, "another client") {
+			t.Fatalf("expected owner rejection, got status=%s err=%q", res.Status, res.Error)
+		}
+		if runner.stdinReceive.id != "" {
+			t.Fatalf("must not write stdin for a foreign task, got %q", runner.stdinReceive.id)
 		}
 	})
 

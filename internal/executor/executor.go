@@ -476,17 +476,31 @@ func (e *Executor) ListTools() []tool.ToolInfo {
 	// burns a turn — and the same prompt will trick it again on the next
 	// task. Treat absent ≡ unavailable so the AI plans around it from the
 	// start (e.g. asks the user to run a command, or uses other tools).
-	if e.config != nil && !e.config.AllowShell {
-		filtered := all[:0]
-		for _, t := range all {
-			if strings.EqualFold(t.Name, "exec_cmd") {
-				continue
-			}
-			filtered = append(filtered, t)
-		}
-		return filtered
+	hideShell := e.config != nil && !e.config.AllowShell
+	hideAgents := e.config != nil && e.config.DisableAgents
+	if !hideShell && !hideAgents {
+		return all
 	}
-	return all
+	filtered := all[:0]
+	for _, t := range all {
+		if hideShell && strings.EqualFold(t.Name, "exec_cmd") {
+			continue
+		}
+		if hideAgents && isAgentDispatchTool(t.Name) {
+			continue
+		}
+		filtered = append(filtered, t)
+	}
+	return filtered
+}
+
+func isAgentDispatchTool(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "spawn_agent", "send_to_agent", "stop_agent", "list_agents":
+		return true
+	default:
+		return false
+	}
 }
 
 func (e *Executor) lockForTool(name string, args map[string]interface{}, rootDir string) func() {

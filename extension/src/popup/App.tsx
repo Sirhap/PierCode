@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { DEFAULT_AUTO_APPROVE_BROWSER_ACTIONS, DEFAULT_AUTO_EXECUTE, DEFAULT_BATCH_QUIET_MS, DEFAULT_EXTENSION_ENABLED, DEFAULT_PERMISSION_MODE, DEFAULT_PLATFORM_THRESHOLDS, DEFAULT_STEALTH_MODE, MAX_BATCH_QUIET_MS, MIN_BATCH_QUIET_MS, type ContextCompressionConfig, type PermissionMode, resolveAutoApproveBrowserActions, resolveAutoExecute, resolveBatchQuietMs, resolveContextCompressionConfig, resolveExtensionEnabled, resolvePermissionMode, resolveStealthMode } from '../settings'
+import { COMPRESSION_FEATURE_ENABLED, DEFAULT_AUTO_APPROVE_BROWSER_ACTIONS, DEFAULT_AUTO_EXECUTE, DEFAULT_BATCH_QUIET_MS, DEFAULT_EXTENSION_ENABLED, DEFAULT_PERMISSION_MODE, DEFAULT_PLATFORM_THRESHOLDS, DEFAULT_STEALTH_MODE, MAX_BATCH_QUIET_MS, MIN_BATCH_QUIET_MS, type ContextCompressionConfig, type PermissionMode, resolveAutoApproveBrowserActions, resolveAutoExecute, resolveBatchQuietMs, resolveContextCompressionConfig, resolveExtensionEnabled, resolvePermissionMode, resolveStealthMode } from '../settings'
 
 const DEFAULT_PORT = 39527
 
@@ -811,6 +811,12 @@ export default function App() {
         {/* ── 上下文压缩 ── 会话 token 到阈值时让模型压缩并迁移到新会话 ── */}
         {advancedOpen && (
           <Section title="上下文压缩">
+            {!COMPRESSION_FEATURE_ENABLED ? (
+              <div className="text-[11px] leading-relaxed" style={{ color: 'var(--dim)' }}>
+                已暂时关闭：上下文压缩在 Qwen / ChatGPT 上容易压坏会话，默认禁用。
+              </div>
+            ) : (
+              <>
             <Toggle
               label="启用上下文压缩"
               desc="会话 token 接近阈值时，自动让模型压缩并迁移到新会话（目前 Qwen / ChatGPT）"
@@ -858,6 +864,8 @@ export default function App() {
                   到阈值后请模型输出 piercode-context 包，失败回退本地摘要，并在新标签接续会话。
                 </div>
               </div>
+            )}
+              </>
             )}
           </Section>
         )}

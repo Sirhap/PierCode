@@ -12,6 +12,7 @@ import {
   resolvePermissionMode,
   resolveStealthMode,
   resolveQwenCompressionConfig,
+  COMPRESSION_FEATURE_ENABLED,
   DEFAULT_COMPRESSION_ENABLED,
   DEFAULT_MAX_CONTEXT_TOKENS,
   DEFAULT_MAX_SUMMARY_TOKENS,
@@ -155,6 +156,11 @@ describe('resolveContextCompressionConfig', () => {
     expect(cfg.defaultMaxContextTokens).toBe(DEFAULT_MAX_CONTEXT_TOKENS);
     expect(cfg.maxSummaryTokens).toBe(DEFAULT_MAX_SUMMARY_TOKENS);
   });
+
+  it('hard-off: COMPRESSION_FEATURE_ENABLED forces enabled false', () => {
+    expect(COMPRESSION_FEATURE_ENABLED).toBe(false);
+    expect(resolveContextCompressionConfig({ enabled: true }).enabled).toBe(false);
+  });
 });
 
 describe('thresholdForPlatform', () => {
@@ -182,6 +188,7 @@ describe('settings.ts <-> content/qwen-settings.ts compression parity', () => {
     const leaf = await import('../content/qwen-settings');
 
     expect(leaf.DEFAULT_COMPRESSION_ENABLED).toBe(DEFAULT_COMPRESSION_ENABLED);
+    expect(leaf.COMPRESSION_FEATURE_ENABLED).toBe(COMPRESSION_FEATURE_ENABLED);
     expect(leaf.DEFAULT_MAX_CONTEXT_TOKENS).toBe(DEFAULT_MAX_CONTEXT_TOKENS);
     expect(leaf.DEFAULT_MAX_SUMMARY_TOKENS).toBe(DEFAULT_MAX_SUMMARY_TOKENS);
     expect(leaf.DEFAULT_PLATFORM_THRESHOLDS).toEqual(DEFAULT_PLATFORM_THRESHOLDS);

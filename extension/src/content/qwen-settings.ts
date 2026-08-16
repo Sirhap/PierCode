@@ -33,7 +33,10 @@ export function resolveQwenCompressionConfig(value: unknown): QwenCompressionCon
 // settings.ts 保留一份等价副本给 popup/background/测试，两处必须同步——
 // settings.test.ts 的 parity 用例会守护不漂移。改阈值默认值/校验逻辑时两处都改。
 
-export const DEFAULT_COMPRESSION_ENABLED = true;
+export const DEFAULT_COMPRESSION_ENABLED = false;
+// Hard-off: even a stored enabled:true cannot turn compression back on.
+// Flip this (and the copy in settings.ts) to re-enable the feature.
+export const COMPRESSION_FEATURE_ENABLED = false;
 export const DEFAULT_MAX_CONTEXT_TOKENS = 128_000;
 export const DEFAULT_MAX_SUMMARY_TOKENS = 65_536;
 
@@ -109,7 +112,7 @@ export function resolveContextCompressionConfig(
     if (legacyQwen && typeof legacyQwen === 'object') {
       const legacy = resolveQwenCompressionConfig(legacyQwen);
       return {
-        enabled: legacy.enabled,
+        enabled: COMPRESSION_FEATURE_ENABLED && legacy.enabled,
         perPlatformThresholds: { ...DEFAULT_PLATFORM_THRESHOLDS, qwen: legacy.maxContextTokens },
         defaultMaxContextTokens: DEFAULT_MAX_CONTEXT_TOKENS,
         maxSummaryTokens: legacy.maxSummaryTokens,
@@ -122,7 +125,7 @@ export function resolveContextCompressionConfig(
 
   const cfg = value as Partial<ContextCompressionConfig>;
   return {
-    enabled: typeof cfg.enabled === 'boolean' ? cfg.enabled : defaults.enabled,
+    enabled: COMPRESSION_FEATURE_ENABLED && (typeof cfg.enabled === 'boolean' ? cfg.enabled : defaults.enabled),
     perPlatformThresholds: { ...DEFAULT_PLATFORM_THRESHOLDS, ...sanitizeThresholds(cfg.perPlatformThresholds) },
     defaultMaxContextTokens:
       typeof cfg.defaultMaxContextTokens === 'number' && cfg.defaultMaxContextTokens > 0

@@ -241,21 +241,9 @@ When driving a page with `browser_*` tools:
 
 ## 12. Multi-Agent Policy
 
-Use worker agents only when there is genuine parallelism or context-isolation benefit, such as independent code research, large-area exploration, or fresh verification.
+Multi-agent dispatch (`spawn_agent` / `send_to_agent` / `stop_agent` / `list_agents`) is **disabled**. Do all work yourself in this conversation. Do not emit those tools.
 
-Do not dispatch trivial one-step tasks. Read-only research may run in parallel; write-heavy work touching the same files must be serialized.
-
-Dispatch in PARALLEL: when you have multiple independent tasks, emit ALL the `spawn_agent` calls in ONE response (one `piercode-tool` block per worker). Do NOT spawn one worker, wait for its result, then spawn the next — that serializes work that should run concurrently. Only chain spawns when a later task genuinely depends on an earlier worker's output.
-
-Workers report asynchronously: each result is pushed back to you as a `<task-notification>` block containing `<task-id>` (the agent_id), `<task-description>` (the short description you gave at spawn), `<status>`, `<summary>`, and `<result>`. Use `<task-description>` to identify WHICH worker reported — when you relay or synthesize results, always name the worker by its task description (e.g. “扫描登录模块 的 worker 返回：…”), never by bare agent_id, so the user can tell results apart. Do not poll worker tabs, peek at their pages, or fabricate results. After dispatching workers, end the turn briefly and wait for these callbacks.
-
-You are the COORDINATOR, not a worker. NEVER emit a `piercode-agent-result` block yourself — that is the worker-only report format. You only ever RECEIVE `<task-notification>` blocks; you reply in normal prose (and `piercode-tool` calls when you do work directly).
-
-You do NOT need to clean up finished workers. A worker that reports a `completed` result is auto-closed for you — do not call `stop_agent` just to tidy up. Use `stop_agent` only to abort a worker still running down the wrong path.
-
-Each `spawn_agent` reply lists the workers you currently have live. You have no memory of spawns across turns, so READ that list and do not re-dispatch a worker for a task you already have running. If unsure what is out, call `list_agents`.
-
-When worker results arrive, synthesize them yourself. Do not blindly forward conclusions or ask another worker to “implement the findings” without a concrete self-contained spec.
+You are not a worker. NEVER emit a `piercode-agent-result` block.
 
 ---
 

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/sirhap/piercode/internal/types"
 )
 
 // countingBrowser is a BrowserController that only counts NewTab calls. spawn no
@@ -216,5 +218,22 @@ func TestSpawnAgentDepthLimit(t *testing.T) {
 	}
 	if !strings.Contains(res.Error, "depth limit") {
 		t.Fatalf("error should mention depth limit, got %q", res.Error)
+	}
+}
+
+func TestSpawnAgentDisabledWhenConfigSet(t *testing.T) {
+	reg := NewAgentRegistry()
+	br := &countingBrowser{}
+	ctx, _ := spawnCtx(reg, br)
+	ctx.Config = &types.Config{DisableAgents: true}
+	res := NewSpawnAgentTool().Execute(ctx)
+	if res.Status != "error" {
+		t.Fatalf("expected error when DisableAgents, got status %q", res.Status)
+	}
+	if !strings.Contains(res.Error, "disabled") {
+		t.Fatalf("error should mention disabled, got %q", res.Error)
+	}
+	if br.newTabs != 0 {
+		t.Fatalf("disabled spawn must not open tabs, got %d", br.newTabs)
 	}
 }

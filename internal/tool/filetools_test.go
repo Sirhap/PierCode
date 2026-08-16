@@ -109,6 +109,27 @@ func TestWriteReadFile(t *testing.T) {
 		}
 	})
 
+	t.Run("empty file is an error", func(t *testing.T) {
+		r := NewReadFileTool(cfg)
+		if err := os.WriteFile(filepath.Join(cfg.RootDir, "empty.txt"), nil, 0644); err != nil {
+			t.Fatal(err)
+		}
+		res := r.Execute(testCtx(cfg, map[string]interface{}{"path": "empty.txt"}))
+		if res.Status != "error" || !strings.Contains(res.Error, "empty") {
+			t.Fatalf("expected empty-file error, got status=%s err=%q out=%q", res.Status, res.Error, res.Output)
+		}
+	})
+
+	t.Run("offset past EOF is an error", func(t *testing.T) {
+		w := NewWriteFileTool(cfg)
+		r := NewReadFileTool(cfg)
+		w.Execute(testCtx(cfg, map[string]interface{}{"path": "short.txt", "content": "a\nb"}))
+		res := r.Execute(testCtx(cfg, map[string]interface{}{"path": "short.txt", "offset": float64(10)}))
+		if res.Status != "error" || !strings.Contains(res.Error, "past end") {
+			t.Fatalf("expected past-EOF error, got status=%s err=%q out=%q", res.Status, res.Error, res.Output)
+		}
+	})
+
 	t.Run("offset shifts line numbers", func(t *testing.T) {
 		w := NewWriteFileTool(cfg)
 		r := NewReadFileTool(cfg)
@@ -329,6 +350,47 @@ func TestGlobTool(t *testing.T) {
 			t.Fatalf("recursive prefix leaked sibling path: %q", res.Output)
 		}
 	})
+
+	t.Run("mid-path ** segment is required", func(t *testing.T) {
+		if err := os.MkdirAll(filepath.Join(cfg.RootDir, "a", "x", "b"), 0755); err != nil {
+			t.Fatal(err)
+		}
+		os.WriteFile(filepath.Join(cfg.RootDir, "a", "x", "b", "keep.go"), []byte(""), 0644)
+		os.WriteFile(filepath.Join(cfg.RootDir, "a", "drop.go"), []byte(""), 0644)
+		res := g.Execute(testCtx(cfg, map[string]interface{}{"pattern": "a/**/b/*.go"}))
+		if res.Status != "success" {
+			t.Fatal(res.Error)
+		}
+		if !strings.Contains(res.Output, "keep.go") {
+			t.Fatalf("expected a/**/b/*.go to match keep.go, got %q", res.Output)
+		}
+		if strings.Contains(res.Output, "drop.go") {
+			t.Fatalf("a/**/b/*.go must not match a/drop.go, got %q", res.Output)
+		}
+	})
+}
+
+func TestMatchStarStar(t *testing.T) {
+	cases := []struct {
+		pat, name string
+		want      bool
+	}{
+		{"*.go", "a.go", true},
+		{"*.go", "sub/a.go", false},
+		{"**/*.go", "a.go", true},
+		{"**/*.go", "sub/a.go", true},
+		{"src/**/*.go", "src/pkg/inside.go", true},
+		{"src/**/*.go", "src2/outside.go", false},
+		{"a/**/b/*.go", "a/x/b/keep.go", true},
+		{"a/**/b/*.go", "a/b/keep.go", true},
+		{"a/**/b/*.go", "a/drop.go", false},
+		{"a/**/b/*.go", "a/b/c/keep.go", false},
+	}
+	for _, tc := range cases {
+		if got := matchStarStar(tc.pat, tc.name); got != tc.want {
+			t.Errorf("matchStarStar(%q, %q) = %v, want %v", tc.pat, tc.name, got, tc.want)
+		}
+	}
 }
 
 func TestGrepTool(t *testing.T) {

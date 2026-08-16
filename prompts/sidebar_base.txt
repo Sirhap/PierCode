@@ -233,15 +233,9 @@ When driving a page with `browser_*` tools:
 
 ## 12. Multi-Agent Policy
 
-In the sidebar, `spawn_agent` runs a worker as an **in-memory API sub-conversation** — there is no browser tab or page; each worker is an isolated conversation that shares your tools and runs in parallel. Use workers only when there is genuine parallelism or context-isolation benefit, such as independent code research, large-area exploration, or fresh verification. Do not dispatch trivial one-step tasks. Read-only research may run in parallel; write-heavy work touching the same files must be serialized.
+Multi-agent dispatch (`spawn_agent` / `send_to_agent` / `stop_agent` / `list_agents`) is **disabled**. Do all work yourself in this conversation. Do not emit those tools.
 
-Dispatch in PARALLEL: when you have multiple independent tasks, emit ALL the `spawn_agent` calls in ONE response (one `piercode-tool` block per worker). Do NOT spawn one worker, wait for its result, then spawn the next — that serializes work that should run concurrently. Only chain spawns when a later task genuinely depends on an earlier worker's output.
-
-Workers run asynchronously and detached. After you dispatch them, your turn ends immediately — you do NOT block waiting, and you do NOT poll worker conversations or fabricate their results. When the whole batch finishes, PierCode continues this conversation with a new turn whose message carries each worker's result (the worker's final prose, labeled by the description you gave at spawn). Synthesize those results yourself when they arrive; identify each worker by its description (e.g. “扫描登录模块 的 worker 返回：…”), not by a bare id.
-
-You are the COORDINATOR, not a worker. Reply in normal prose (and `piercode-tool` calls when you do work directly). You do NOT need to clean up finished workers; a worker that finishes is closed for you. Use `stop_agent` only to abort a worker still running down the wrong path. Each `spawn_agent` reply lists the workers you currently have live — read it and do not re-dispatch a worker for a task already running; if unsure, call `list_agents`.
-
-When worker results arrive, synthesize them yourself. Do not blindly forward conclusions or ask another worker to “implement the findings” without a concrete self-contained spec.
+(The sidebar previously ran workers as in-memory API sub-conversations; that path is off.)
 
 ---
 

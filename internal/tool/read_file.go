@@ -155,10 +155,18 @@ func (t *ReadFileTool) Execute(ctx *Context) *Result {
 		return result
 	}
 
-	var output string
 	if len(lines) == 0 {
-		output = "empty"
-	} else if showLineNumbers {
+		result.Status = "error"
+		if totalLines == 0 {
+			result.Error = "file is empty"
+		} else {
+			result.Error = fmt.Sprintf("offset %d is past end of file (%d lines)", offset, totalLines)
+		}
+		result.EndTime = time.Now()
+		return result
+	}
+	var output string
+	if showLineNumbers {
 		output = formatWithLineNumbers(lines, offset)
 	} else {
 		output = strings.Join(lines, "\n")

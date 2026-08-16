@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sirhap/piercode/internal/tool"
 	"github.com/sirhap/piercode/internal/types"
 	"github.com/sirhap/piercode/prompts"
 )
@@ -840,5 +841,69 @@ func TestHandleStatsIncludesTaskCounts(t *testing.T) {
 	}
 	if body["tasks_total"].(float64) != 0 {
 		t.Errorf("expected 0 tasks, got %v", body["tasks_total"])
+	}
+}
+
+func TestHandleQuestionAnswerRefusesOwned(t *testing.T) {
+	s := testServer(t)
+	_, cleanup := tool.PendingQuestions.RegisterOwned("owned-http", "ws-owner")
+	t.Cleanup(cleanup)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest("POST", "/question_answer", bytes.NewReader([]byte(`{"call_id":"owned-http","answer":"nope"}`)))
+	req.Header.Set("Authorization", "Bearer testtoken")
+	req.Header.Set("Content-Type", "application/json")
+	s.router.ServeHTTP(w, req)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for owned question, got %d body=%s", w.Code, w.Body.String())
+	}
+}
+
+func TestHandleQuestionAnswerAllowsUnbound(t *testing.T) {
+	s := testServer(t)
+	ch, cleanup := tool.PendingQuestions.Register("tui-http")
+	t.Cleanup(cleanup)
+	done := make(chan string, 1)
+	go func() { done <- <-ch }()
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest("POST", "/question_answer", bytes.NewReader([]byte(`{"call_id":"tui-http","answer":"yes"}`)))
+	req.Header.Set("Authorization", "Bearer testtoken")
+	req.Header.Set("Content-Type", "application/json")
+	s.router.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200 for unbound question, got %d body=%s", w.Code, w.Body.String())
+	}
+	if got := <-done; got != "yes" {
+		t.Fatalf("expected answer yes, got %q", got)
+	}
+}
+
+func TestHandleStopTaskRefusesOwnedWithoutClient(t *testing.T) {
+	s := testServer(t)
+	id, err := s.executor.Tasks().Start(tool.TaskSpec{
+		Command:        "sleep 60",
+		Dir:            s.config.RootDir,
+		SourceClientID: "owner-ws",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.executor.Tasks().Stop(id) })
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest("POST", "/tasks/"+id+"/stop", nil)
+	req.Header.Set("Authorization", "Bearer testtoken")
+	s.router.ServeHTTP(w, req)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 without matching client_id, got %d body=%s", w.Code, w.Body.String())
+	}
+
+	w2 := httptest.NewRecorder()
+	req2 := httptest.NewRequest("POST", "/tasks/"+id+"/stop?client_id=owner-ws", nil)
+	req2.Header.Set("Authorization", "Bearer testtoken")
+	s.router.ServeHTTP(w2, req2)
+	if w2.Code != http.StatusOK {
+		t.Fatalf("expected 200 with matching client_id, got %d body=%s", w2.Code, w2.Body.String())
 	}
 }

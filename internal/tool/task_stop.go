@@ -42,6 +42,12 @@ func (t *TaskStopTool) Execute(ctx *Context) *Result {
 	id, _ := ctx.Args["task_id"].(string)
 	id = strings.TrimSpace(id)
 
+	if err := authorizeTaskAccess(ctx.Tasks.Runner, id, ctx.Client.SourceClientID); err != nil {
+		result.Status = "error"
+		result.Error = err.Error()
+		return result
+	}
+
 	if err := ctx.Tasks.Runner.Stop(id); err != nil {
 		result.Status = "error"
 		result.Error = err.Error()

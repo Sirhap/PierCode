@@ -63,7 +63,10 @@ export const DEFAULT_QWEN_MAX_SUMMARY_TOKENS = 65_536;
 // 会让 Rollup 把它拆成 content.js 也要 import 的共享 chunk，破坏 classic 脚本——
 // 见 content/index.ts 顶部说明）。因此这里保留一份等价实现给 popup/background/测试，
 // 与叶子文件保持同步（改默认值/校验逻辑时两处都改）。
-export const DEFAULT_COMPRESSION_ENABLED = true;
+export const DEFAULT_COMPRESSION_ENABLED = false;
+// Hard-off: even a stored enabled:true cannot turn compression back on.
+// Flip this (and the copy in content/qwen-settings.ts) to re-enable the feature.
+export const COMPRESSION_FEATURE_ENABLED = false;
 export const DEFAULT_MAX_CONTEXT_TOKENS = 128_000;
 export const DEFAULT_MAX_SUMMARY_TOKENS = 65_536;
 
@@ -132,7 +135,7 @@ export function resolveContextCompressionConfig(
     if (legacyQwen && typeof legacyQwen === 'object') {
       const legacy = resolveQwenCompressionConfig(legacyQwen);
       return {
-        enabled: legacy.enabled,
+        enabled: COMPRESSION_FEATURE_ENABLED && legacy.enabled,
         perPlatformThresholds: { ...DEFAULT_PLATFORM_THRESHOLDS, qwen: legacy.maxContextTokens },
         defaultMaxContextTokens: DEFAULT_MAX_CONTEXT_TOKENS,
         maxSummaryTokens: legacy.maxSummaryTokens,
@@ -145,7 +148,7 @@ export function resolveContextCompressionConfig(
 
   const cfg = value as Partial<ContextCompressionConfig>;
   return {
-    enabled: typeof cfg.enabled === 'boolean' ? cfg.enabled : defaults.enabled,
+    enabled: COMPRESSION_FEATURE_ENABLED && (typeof cfg.enabled === 'boolean' ? cfg.enabled : defaults.enabled),
     perPlatformThresholds: { ...DEFAULT_PLATFORM_THRESHOLDS, ...sanitizeThresholds(cfg.perPlatformThresholds) },
     defaultMaxContextTokens:
       typeof cfg.defaultMaxContextTokens === 'number' && cfg.defaultMaxContextTokens > 0

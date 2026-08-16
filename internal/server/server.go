@@ -68,6 +68,9 @@ func New(config *types.Config) *Server {
 	router.Use(gin.Recovery())
 
 	ws := NewWSManager(config.AllowedOrigins)
+	if config != nil {
+		ws.SingleBrowserRelay = config.SingleBrowserRelay
+	}
 	ws.Start()
 
 	s := &Server{
@@ -1249,7 +1252,15 @@ func (s *Server) handleStopTask(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "task manager unavailable"})
 		return
 	}
-	err := tm.Stop(c.Param("id"))
+	id := c.Param("id")
+	if owner := tm.SourceClientID(id); owner != "" {
+		caller := strings.TrimSpace(c.Query("client_id"))
+		if caller != owner {
+			c.JSON(http.StatusForbidden, gin.H{"error": "task belongs to another client"})
+			return
+		}
+	}
+	err := tm.Stop(id)
 	if err != nil {
 		switch err {
 		case executor.ErrTaskNotFound:
@@ -1278,6 +1289,12 @@ func (s *Server) handleQuestionAnswer(c *gin.Context) {
 		return
 	}
 	callID := strings.TrimSpace(req.CallID)
+	// HTTP is the TUI/curl path. A question registered by an AI page is
+	// bound to that WS client — answering it here would bypass DeliverFrom.
+	if owner := tool.PendingQuestions.Owner(callID); owner != "" {
+		c.JSON(http.StatusForbidden, gin.H{"error": "question belongs to another client"})
+		return
+	}
 	delivered := false
 	if req.Cancel {
 		delivered = tool.PendingQuestions.Cancel(callID, req.Reason)

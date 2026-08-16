@@ -8,10 +8,11 @@
  * recovery machinery (persist / salvage / resume / push) is what's under test,
  * not the platform conversation itself.
  */
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
   startRecoverableSpawnBatch,
   resumeOrphanedSpawnBatches,
+  setAgentsFeatureEnabledForTest,
   __spawnBatchStateForTest,
   __injectionStateForTest,
 } from '../background/chat-api'
@@ -78,8 +79,13 @@ const spawnCall = (id: string) => ({
 
 beforeEach(() => {
   installChromeStub()
+  setAgentsFeatureEnabledForTest(true)
   __spawnBatchStateForTest().reset()
   __injectionStateForTest().reset()
+})
+
+afterEach(() => {
+  setAgentsFeatureEnabledForTest(false)
 })
 
 describe('startRecoverableSpawnBatch', () => {

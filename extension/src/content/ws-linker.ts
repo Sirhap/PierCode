@@ -152,10 +152,14 @@ function isForThisPage(msg: { client_id?: string; conversation_url?: string }): 
   return isForThisClient(msg) && isConversationURLForCurrentPage(msg.conversation_url);
 }
 
-function queuePendingInject(text: string, awaitReady: boolean, conversationURL?: string) {
-  pendingInjects.push({ text, awaitReady, conversationURL });
-  if (pendingInjects.length > 20) pendingInjects.splice(0, pendingInjects.length - 20);
-}
+  const MAX_PENDING_INJECTS = 100;
+  function queuePendingInject(text: string, awaitReady: boolean, conversationURL?: string) {
+    pendingInjects.push({ text, awaitReady, conversationURL });
+    while (pendingInjects.length > MAX_PENDING_INJECTS) {
+      const foreign = pendingInjects.findIndex(p => !isConversationURLForCurrentPage(p.conversationURL));
+      pendingInjects.splice(foreign >= 0 ? foreign : 0, 1);
+    }
+  }
 
 function flushPendingInjects() {
   for (let i = 0; i < pendingInjects.length;) {

@@ -29,6 +29,7 @@ import {
   PierCodeContextPacket
 } from './qwen-context-compress';
 import {
+  COMPRESSION_FEATURE_ENABLED,
   ContextCompressionConfig,
   resolveContextCompressionConfig,
   thresholdForPlatform,
@@ -470,7 +471,7 @@ function shouldPromptCompressionAgain(usedTokens: number): boolean {
 // 其余平台默认关闭，避免误触发把没追踪全的上下文压坏。
 const COMPRESSION_PLATFORMS = new Set(['qwen', 'chatgpt']);
 function isCompressionPlatform(): boolean {
-  return COMPRESSION_PLATFORMS.has(platformAdapter.name);
+  return COMPRESSION_FEATURE_ENABLED && COMPRESSION_PLATFORMS.has(platformAdapter.name);
 }
 
 function syncConversationStateForCurrentURL(): void {
@@ -1520,8 +1521,22 @@ function markExecuted(key: string): void {
   } catch {}
 }
 
+// Hard-off: web-tab spawn_agent (API sub-agent + /exec tab-worker). Keep in
+// sync with chat-api.ts agentsFeatureEnabled (default false) and Go --allow-agents.
+const AGENTS_FEATURE_ENABLED = false;
+const AGENT_TOOL_NAMES = new Set(['spawn_agent', 'send_to_agent', 'stop_agent', 'list_agents']);
+const AGENTS_DISABLED_MSG = 'spawn_agent 已禁用：多 agent 派发暂时关闭，请在本对话里自己完成任务。';
+
+function isDisabledAgentTool(name: unknown): boolean {
+  return !AGENTS_FEATURE_ENABLED && typeof name === 'string' && AGENT_TOOL_NAMES.has(name);
+}
+
 async function executeToolCallRaw(toolCall: any): Promise<string | null> {
   if (!checkContext(true)) return null;
+  if (isDisabledAgentTool(toolCall.name)) {
+    const callId = getToolCallId(toolCall);
+    return `### ${toolCall.name} #${callId}\n${AGENTS_DISABLED_MSG}`;
+  }
   // question 工具不发服务端 —— 它是「向用户提问」，必须本地弹答复卡显示**问题题目**
   // 并收集回答（自动执行路径走的就是本函数；之前 question 被原样 POST /exec，用户
   // 只看到一个空答复框、看不到问题）。回答作为工具结果文本喂回 AI。
@@ -1682,6 +1697,9 @@ function runSpawnBatchRecoverable(spawns: any[], onAccepted?: () => void): Promi
 
 async function executeToolCallReturn(toolCall: any, withGuidance = true, execKey?: string): Promise<ToolExecutionResult> {
   if (!checkContext(true)) return { output: '', stopStream: false, sendable: false };
+  if (isDisabledAgentTool(toolCall.name)) {
+    return { output: AGENTS_DISABLED_MSG, stopStream: false, sendable: true };
+  }
   if (toolCall.name === 'question') {
     const q: string = toolCall.args?.question ?? '';
     const rawOpts = toolCall.args?.options;
@@ -2616,12 +2634,12 @@ function startDOMObserver(_responseSelector: string) {
           maybeScheduleAutoExecute(data, key, sourceEl ?? document.body);
         }
       }
-      // Chat Z handled via DOM extraction → don't also run the text parsers
-      // (double-exec). But only short-circuit if we actually had tool containers;
-      // otherwise fall through to the generic fence/XML parsers below (#8).
+      // Fall through to the generic fence/XML parsers. processed / isExecuted
+      // skip tools already taken from CodeMirror, so a leftover container
+      // cannot hide a later markdown `piercode-tool` fence. (#8 kept the
+      // zero-container fallthrough; this also keeps it when containers exist.)
       if (chatzHasContainers) {
         scheduleAIResponseLog(sourceEl, text);
-        return;
       }
     }
 

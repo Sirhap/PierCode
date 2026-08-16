@@ -89,6 +89,14 @@ type Config struct {
 	// compatibility; operators can disable it with --no-shell. The in-process
 	// command blacklist is a best-effort filter, not a real sandbox.
 	AllowShell bool
+	// DisableAgents hides and rejects spawn_agent / send_to_agent / stop_agent /
+	// list_agents. The server default is on (see --allow-agents); zero-value
+	// false keeps unit tests that exercise the tools working.
+	DisableAgents bool
+	// SingleBrowserRelay evicts any prior browser-relay when a new one
+	// registers, so two browsers (Chrome+Edge) cannot share one server and
+	// race on bare Chrome tabIds. Zero-value false keeps multi-relay WS tests.
+	SingleBrowserRelay bool
 	// AdditionalAllowedDirs extends the file-operation sandbox beyond RootDir.
 	// Paths are still resolved through real-path checks before access.
 	AdditionalAllowedDirs []string

@@ -542,6 +542,28 @@ func TestListToolsHidesExecCmdWhenShellDisabled(t *testing.T) {
 	})
 }
 
+func TestListToolsHidesAgentsWhenDisabled(t *testing.T) {
+	t.Run("DisableAgents false exposes spawn_agent", func(t *testing.T) {
+		cfg := &types.Config{RootDir: t.TempDir(), Timeout: 10, AllowShell: true}
+		ex := New(cfg)
+		if !containsTool(ex.ListTools(), "spawn_agent") {
+			t.Error("expected spawn_agent to be listed when DisableAgents=false")
+		}
+	})
+	t.Run("DisableAgents true hides agent tools", func(t *testing.T) {
+		cfg := &types.Config{RootDir: t.TempDir(), Timeout: 10, AllowShell: true, DisableAgents: true}
+		ex := New(cfg)
+		for _, name := range []string{"spawn_agent", "send_to_agent", "stop_agent", "list_agents"} {
+			if containsTool(ex.ListTools(), name) {
+				t.Errorf("expected %s to be hidden when DisableAgents=true", name)
+			}
+		}
+		if !containsTool(ex.ListTools(), "read_file") {
+			t.Error("expected read_file to still be listed")
+		}
+	})
+}
+
 func containsTool(tools []tool.ToolInfo, name string) bool {
 	for _, t := range tools {
 		if t.Name == name {

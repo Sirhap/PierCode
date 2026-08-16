@@ -23,7 +23,7 @@ const SCOPE_ID_STORAGE_KEY = 'piercode_conversation_scope_id';
 // autoExecute. Session-scoped like the alias set: a brand-new tab is instead
 // protected by the pre-init history snapshot in content/index.ts.
 const SCOPE_MAP_STORAGE_KEY = 'piercode_conversation_scope_map';
-const SCOPE_MAP_MAX_ENTRIES = 100;
+const SCOPE_MAP_MAX_ENTRIES = 500;
 
 let observedConversationURL = '';
 let conversationScopeId = '';
@@ -169,8 +169,18 @@ function bindScopeIdToURL(url: string, scopeId: string): void {
     if (map[url] === scopeId) return;
     delete map[url]; // re-insert at the end so eviction drops the oldest first
     map[url] = scopeId;
+    const pinned = new Set<string>();
+    if (url) pinned.add(url);
+    if (observedConversationURL) pinned.add(observedConversationURL);
+    for (const alias of conversationAliasSet) {
+      if (alias && !isTransientConversationURL(alias)) pinned.add(alias);
+    }
     const keys = Object.keys(map);
-    for (let i = 0; i < keys.length - SCOPE_MAP_MAX_ENTRIES; i++) delete map[keys[i]];
+    for (const k of keys) {
+      if (Object.keys(map).length <= SCOPE_MAP_MAX_ENTRIES) break;
+      if (pinned.has(k)) continue;
+      delete map[k];
+    }
     sessionStorage.setItem(SCOPE_MAP_STORAGE_KEY, JSON.stringify(map));
   } catch {
     // sessionStorage unavailable; revisits will mint fresh ids (pre-fix behavior).
@@ -291,6 +301,12 @@ export function getConversationKey(currentURL?: string | URL | LocationLike): st
   // a URL flip neither re-runs an executed tool nor orphans per-conversation
   // state. observeConversationURL has already assigned/loaded it above.
   return ensureScopeId();
+}
+
+export function __fillScopeMapForTest(n: number): void {
+  for (let i = 0; i < n; i++) {
+    bindScopeIdToURL(`https://chat.qwen.ai/c/filler-${i}`, `scope-filler-${i}`);
+  }
 }
 
 export function __resetConversationScopeForTest(): void {

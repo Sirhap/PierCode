@@ -71,6 +71,11 @@ type WSManager struct {
 	// browser (no tab_removed event fires on a WS disconnect). Wired once at
 	// startup before any connection, so a plain field read is race-free.
 	onForgetTabs func([]int)
+
+	// SingleBrowserRelay, when true, evicts every other browser-relay as soon
+	// as a new one registers (last-wins, so a SW reconnect still works).
+	// Prevents Chrome+Edge tabId collisions on one server.
+	SingleBrowserRelay bool
 }
 
 // SetForgetTabsHook wires the disconnect → controller callback. Call once during
@@ -154,8 +159,29 @@ func (m *WSManager) RegisterWithMeta(conn *websocket.Conn, meta WSClientMeta) st
 	cc.id = m.uniqueIDLocked(strings.TrimSpace(meta.ID))
 	m.clients[cc] = true
 	m.clientsMu.Unlock()
+	m.enforceSingleBrowserRelay(cc)
 	go m.writePump(cc)
 	return cc.id
+}
+
+// enforceSingleBrowserRelay drops every other browser-relay so only `keep`
+// remains. Last-wins: a reconnecting SW replaces the previous browser instead
+// of being rejected. No-op when the flag is off or keep is not a relay.
+func (m *WSManager) enforceSingleBrowserRelay(keep *clientConn) {
+	if m == nil || keep == nil || !m.SingleBrowserRelay || keep.role != "browser-relay" {
+		return
+	}
+	var evict []*clientConn
+	m.clientsMu.Lock()
+	for cc := range m.clients {
+		if cc != keep && cc.role == "browser-relay" {
+			evict = append(evict, cc)
+		}
+	}
+	m.clientsMu.Unlock()
+	for _, cc := range evict {
+		m.unregisterClient(cc)
+	}
 }
 
 // genClientID returns a fresh, collision-resistant server-side client id.

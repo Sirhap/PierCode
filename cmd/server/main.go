@@ -44,6 +44,8 @@ func main() {
 	timeout := flag.Int("timeout", 60, "超时(秒)")
 	allowShell := flag.Bool("allow-shell", true, "启用 exec_cmd 工具。默认开启；用 --allow-shell=false 或 --no-shell 关闭")
 	noShell := flag.Bool("no-shell", false, "禁用 exec_cmd（等价于 --allow-shell=false）")
+	allowAgents := flag.Bool("allow-agents", false, "启用 spawn_agent / send_to_agent / stop_agent / list_agents 多 agent 派发（默认关闭）")
+	allowMultiBrowser := flag.Bool("allow-multi-browser", false, "允许多个浏览器同时连接同一服务器（默认只保留最后连上的 browser-relay）")
 	showToken := flag.Bool("show-token", true, "在终端打印本次启动的认证 URL（含临时 token）。设 --show-token=false 可隐藏，隐藏后需重启并显示 token 才能重新授权")
 	allowedOrigins := flag.String("allowed-origins", "", "允许的 CORS/WS Origin 白名单（逗号分隔），默认仅放行 chrome-extension:// 与 127.0.0.1")
 	permissionMode := flag.String("permission-mode", "default", "文件权限模式：default=仅工作区/追加目录，auto=自动允许启动目录父级，unrestricted=不限制文件路径")
@@ -134,6 +136,8 @@ func main() {
 		Token:                 token,
 		DefaultPrompt:         prompts.DefaultPrompt,
 		AllowShell:            shellEnabled,
+		DisableAgents:         !*allowAgents,
+		SingleBrowserRelay:    !*allowMultiBrowser,
 		AdditionalAllowedDirs: additionalAllowedDirs,
 		PermissionMode:        mode,
 		AllowedOrigins:        origins,
@@ -145,6 +149,16 @@ func main() {
 		fmt.Println("    命令黑名单只是基础防护，不能视为沙箱。需关闭加 --no-shell。")
 	} else {
 		fmt.Println("ℹ️  exec_cmd 已禁用：AI 不能执行 shell 命令。")
+	}
+	if *allowAgents {
+		fmt.Println("⚠️  多 agent 派发已启用：AI 可开 worker 标签 / 侧边栏子对话。")
+	} else {
+		fmt.Println("ℹ️  多 agent 派发已禁用（spawn_agent 等）。需开启加 --allow-agents。")
+	}
+	if *allowMultiBrowser {
+		fmt.Println("⚠️  多浏览器中继已启用：多个 Chrome/Edge 可同时连同一服务器。")
+	} else {
+		fmt.Println("ℹ️  单浏览器中继：后连上的 browser-relay 会顶替先前的。需多浏览器加 --allow-multi-browser。")
 	}
 	for _, dir := range additionalAllowedDirs {
 		fmt.Printf("额外允许目录: %s\n", dir)

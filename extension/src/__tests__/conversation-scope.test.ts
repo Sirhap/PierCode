@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
+  __fillScopeMapForTest,
   __resetConversationScopeForTest,
   getCanonicalConversationURL,
   getConversationKey,
@@ -198,6 +199,13 @@ describe('conversation-scope', () => {
     getConversationKey('https://chat.qwen.ai/');                   // flash carries idB
     const reopenedA = getConversationKey('https://chat.qwen.ai/c/aaa');
     expect(reopenedA).toBe(idA);                                   // must be A's id, not idB
+  });
+
+  it('does not evict the current conversation when the scope map overflows', () => {
+    const keep = 'https://chat.qwen.ai/c/keep-me';
+    const key = getConversationKey(keep);
+    __fillScopeMapForTest(600);
+    expect(getConversationKey(keep)).toBe(key);
   });
 });
 

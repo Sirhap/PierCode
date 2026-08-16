@@ -57,6 +57,12 @@ func (t *SendStdinTool) Execute(ctx *Context) *Result {
 		data += "\n"
 	}
 
+	if err := authorizeTaskAccess(ctx.Tasks.Runner, id, ctx.Client.SourceClientID); err != nil {
+		result.Status = "error"
+		result.Error = err.Error()
+		return result
+	}
+
 	if err := ctx.Tasks.Runner.SendStdin(id, data); err != nil {
 		result.Status = "error"
 		result.Error = err.Error()

@@ -12,10 +12,11 @@
  * Platform 'openai' is used because its auth comes from storage (no cookies)
  * and its chatId is a local UUID — no createConversation round-trip.
  */
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
   handleChatRequest,
   resumeOrphanedSpawnBatches,
+  setAgentsFeatureEnabledForTest,
   __injectionStateForTest,
   __spawnBatchStateForTest,
 } from '../background/chat-api'
@@ -99,8 +100,13 @@ const types = () => broadcasts.map(b => b.type)
 
 beforeEach(() => {
   installChromeStub()
+  setAgentsFeatureEnabledForTest(true)
   __spawnBatchStateForTest().reset()
   __injectionStateForTest().reset()
+})
+
+afterEach(() => {
+  setAgentsFeatureEnabledForTest(false)
 })
 
 describe('async spawn batch (sidebar route)', () => {

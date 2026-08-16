@@ -443,3 +443,49 @@ func TestIsAllowedOrigin(t *testing.T) {
 		})
 	}
 }
+
+func TestSingleBrowserRelayEvictsPrior(t *testing.T) {
+	m := NewWSManager(nil)
+	defer m.Close()
+	m.SingleBrowserRelay = true
+	old := &clientConn{id: "old", send: make(chan []byte, 1), role: "browser-relay"}
+	keep := &clientConn{id: "keep", send: make(chan []byte, 1), role: "browser-relay"}
+	page := &clientConn{id: "page", send: make(chan []byte, 1), role: "ai-page"}
+	m.clientsMu.Lock()
+	m.clients[old] = true
+	m.clients[keep] = true
+	m.clients[page] = true
+	m.clientsMu.Unlock()
+
+	m.enforceSingleBrowserRelay(keep)
+
+	if _, ok := m.clients[old]; ok {
+		t.Fatal("expected prior browser-relay evicted")
+	}
+	if _, ok := m.clients[keep]; !ok {
+		t.Fatal("expected new browser-relay kept")
+	}
+	if _, ok := m.clients[page]; !ok {
+		t.Fatal("expected ai-page kept")
+	}
+}
+
+func TestSingleBrowserRelayNoopWhenFlagOff(t *testing.T) {
+	m := NewWSManager(nil)
+	defer m.Close()
+	a := &clientConn{id: "a", send: make(chan []byte, 1), role: "browser-relay"}
+	b := &clientConn{id: "b", send: make(chan []byte, 1), role: "browser-relay"}
+	m.clientsMu.Lock()
+	m.clients[a] = true
+	m.clients[b] = true
+	m.clientsMu.Unlock()
+
+	m.enforceSingleBrowserRelay(b)
+
+	if _, ok := m.clients[a]; !ok {
+		t.Fatal("expected both relays kept when SingleBrowserRelay is off")
+	}
+	if _, ok := m.clients[b]; !ok {
+		t.Fatal("expected both relays kept when SingleBrowserRelay is off")
+	}
+}

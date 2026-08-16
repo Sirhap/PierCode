@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -66,20 +67,6 @@ func (t *GlobTool) Execute(ctx *Context) *Result {
 	}
 	var files []fileEntry
 
-	basePat := filepath.Base(pattern)
-	isRecursive := strings.Contains(pattern, "**")
-	// For recursive patterns like "src/**/*.go", extract the directory prefix
-	// ("src/") so we can verify the file is under the right subtree.
-	var prefixDir string
-	if isRecursive {
-		idx := strings.Index(pattern, "**")
-		if idx > 0 {
-			prefixDir = pattern[:idx]
-			prefixDir = strings.TrimSuffix(prefixDir, "/")
-			prefixDir = strings.TrimSuffix(prefixDir, string(filepath.Separator))
-		}
-	}
-
 	filepath.WalkDir(safePath, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
@@ -93,34 +80,18 @@ func (t *GlobTool) Execute(ctx *Context) *Result {
 			}
 			return nil
 		}
-		name := d.Name()
-		var matched bool
-		if isRecursive {
-			matched, _ = filepath.Match(basePat, name)
-			// If the pattern has a directory prefix (e.g. "src" in "src/**/*.go"),
-			// verify the file is under that prefix relative to the search root.
-			if matched && prefixDir != "" {
-				rel, _ := filepath.Rel(safePath, p)
-				relDir := filepath.Dir(rel)
-				if relDir != "." && relDir != prefixDir &&
-					!strings.HasPrefix(relDir, prefixDir+string(filepath.Separator)) {
-					matched = false
-				}
-			}
-		} else {
-			rel, _ := filepath.Rel(safePath, p)
-			matched, _ = filepath.Match(pattern, rel)
+		rel, _ := filepath.Rel(safePath, p)
+		if !matchStarStar(pattern, rel) {
+			return nil
 		}
-		if matched {
-			info, err := d.Info()
-			if err != nil {
-				return nil // skip files we can't stat (race, permission, etc.)
-			}
-			files = append(files, fileEntry{
-				path:  filepath.ToSlash(p),
-				mtime: info.ModTime(),
-			})
+		info, err := d.Info()
+		if err != nil {
+			return nil // skip files we can't stat (race, permission, etc.)
 		}
+		files = append(files, fileEntry{
+			path:  filepath.ToSlash(p),
+			mtime: info.ModTime(),
+		})
 		return nil
 	})
 
@@ -150,4 +121,49 @@ func (t *GlobTool) Execute(ctx *Context) *Result {
 	}
 	result.EndTime = time.Now()
 	return result
+}
+
+// matchStarStar matches a glob pattern against a relative path. `**` matches
+// zero or more path segments, so `a/**/b/*.go` requires a `b` directory and
+// does not collapse to "any *.go under a/".
+func matchStarStar(pattern, name string) bool {
+	pattern = filepath.ToSlash(strings.TrimPrefix(pattern, "/"))
+	name = filepath.ToSlash(strings.TrimPrefix(name, "/"))
+	return matchStarStarSlash(pattern, name)
+}
+
+func matchStarStarSlash(pattern, name string) bool {
+	i := strings.Index(pattern, "**")
+	if i < 0 {
+		ok, _ := path.Match(pattern, name)
+		return ok
+	}
+	prefix := strings.TrimSuffix(pattern[:i], "/")
+	rest := strings.TrimPrefix(pattern[i+2:], "/")
+	if prefix != "" {
+		if name == prefix {
+			name = ""
+		} else if strings.HasPrefix(name, prefix+"/") {
+			name = name[len(prefix)+1:]
+		} else {
+			return false
+		}
+	}
+	if rest == "" {
+		return true
+	}
+	if matchStarStarSlash(rest, name) {
+		return true
+	}
+	for name != "" {
+		slash := strings.IndexByte(name, '/')
+		if slash < 0 {
+			return false
+		}
+		name = name[slash+1:]
+		if matchStarStarSlash(rest, name) {
+			return true
+		}
+	}
+	return false
 }

@@ -46,7 +46,18 @@ func (r *pendingQuestionRegistry) RegisterOwned(callID, owner string) (<-chan st
 	}
 }
 
-// Deliver routes an answer with no owner check (TUI/CLI / internal callers).
+// Owner returns the WS client id bound to a pending question, or "" if the
+// question is unbound (TUI/CLI) or unknown.
+func (r *pendingQuestionRegistry) Owner(callID string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if pq, ok := r.ch[callID]; ok {
+		return pq.owner
+	}
+	return ""
+}
+
+// Deliver routes an answer with no owner check (TUI/CLI / in-process tests).
 func (r *pendingQuestionRegistry) Deliver(callID, answer string) bool {
 	return r.send(callID, answer, "", false)
 }
